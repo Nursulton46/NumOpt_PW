@@ -1,0 +1,55 @@
+%% gamma func
+function result = gamma(i, p)
+    result = 1 + (0.5*p ./ (9+i.^2)) ...
+             .* (1 + 0.2*(-1)^(p+1));
+end
+
+
+%% fuction A
+function result = A(i)
+    result = i;
+end
+
+
+%% function B
+function result = B(i, n, p)
+    result = gamma(i-1, p);
+    result(i == 1) = 1;
+end
+
+
+%% function C
+function result = C(i, n, p)
+    result = gamma(i+1, p);
+    result(i == n) = 1;
+end
+
+
+%% function D_i_x
+function result = D_i_x(i, n, x, p)
+    b = B(i, n, p);
+    result = 1 + sin(x) + b*cos(x);
+end
+
+
+%% function  D_i_bwr_x
+function result = D_i_bwr_x(i, n, x, p)
+    c = C(i-1, n, p);
+    result = -c*cos(x);
+end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
