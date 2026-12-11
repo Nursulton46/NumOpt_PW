@@ -1,4 +1,4 @@
-function [x, p, k, xseq, flag] = fr_cg( ...
+function [x, p, k, xseq, flag, sseq] = fr_cg( ...
     x_arr, f_x, grad_f_x, alpha0, tolerance, kmax)
 
     if nargin < 4 || isempty(alpha0)
@@ -22,6 +22,7 @@ function [x, p, k, xseq, flag] = fr_cg( ...
 
     p = -g;
     k = 0;
+    sseq = zeros(kmax,1);
 
     c1 = 1e-4;
     rho = 0.7;
@@ -66,6 +67,7 @@ function [x, p, k, xseq, flag] = fr_cg( ...
 
         % Update position
         x_next = x + alpha*p;
+        sseq(k+1) = norm(x_next - x);
 
         % Calculate new gradient
         g_next = grad_f_x(x_next);
@@ -90,6 +92,8 @@ function [x, p, k, xseq, flag] = fr_cg( ...
         end
 
     end
+
+    sseq = sseq(1:k);
 
     if norm(g) <= tolerance
         flag = 0;

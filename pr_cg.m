@@ -1,4 +1,4 @@
-function [x, p, k, xseq, flag] = pr_cg( ...
+function [x, p, k, xseq, flag, sseq] = pr_cg( ...
     x_arr, f_x, grad_f_x, alpha0, tolerance, kmax)
 
     if nargin < 4 || isempty(alpha0)
@@ -23,6 +23,7 @@ function [x, p, k, xseq, flag] = pr_cg( ...
 
     p = -g;
     k = 0;
+    sseq = zeros(kmax,1);
 
     % Backtracking parameters
     c1 = 1e-4;
@@ -70,6 +71,7 @@ function [x, p, k, xseq, flag] = pr_cg( ...
 
         % Update position
         x_next = x + alpha*p;
+        sseq(k+1) = norm(x_next - x);
 
         % Compute new gradient
         g_next = grad_f_x(x_next);
@@ -97,6 +99,8 @@ function [x, p, k, xseq, flag] = pr_cg( ...
     end
 
     % Check convergence
+    sseq = sseq(1:k);
+
     if norm(g) <= tolerance
         flag = 0;
     end

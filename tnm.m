@@ -1,4 +1,4 @@
-function [x, p, k, xseq, flag] = tnm( ...
+function [x, p, k, xseq, flag, sseq] = tnm( ...
     x_arr, f_x, grad_f_x, hess_f_x, ...
     alpha0, tolerance, kmax, cgmaxit)
 
@@ -27,6 +27,7 @@ function [x, p, k, xseq, flag] = tnm( ...
 
     p = -g;
     k = 0;
+    sseq = zeros(kmax,1);
 
     c1 = 1e-4;
     rho = 0.7;
@@ -77,6 +78,7 @@ function [x, p, k, xseq, flag] = tnm( ...
 
         % Update position
         x_next = x + alpha*p;
+        sseq(k+1) = norm(x_next - x);
         % Calculate new gradient
         g_next = grad_f_x(x_next);
         g_next = g_next(:);
@@ -91,6 +93,8 @@ function [x, p, k, xseq, flag] = tnm( ...
             xseq(:,k+1) = x;
         end
     end
+
+    sseq = sseq(1:k);
 
     if norm(g) <= tolerance
         flag = 0;

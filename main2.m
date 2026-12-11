@@ -10,8 +10,8 @@ alpha0 = 1;
 tolerance = 1e-5;
 kmax = 5000;
 
-p_param = 1;                       % Verify your assigned p
-min_student_id = 359220
+p_param = 2;                       % Verify your assigned p
+min_student_id = 359220;
 % Include 1e-5 as an additional exploratory test.
 h_values = [1e-4, 1e-5, 1e-8, 1e-12];
 assignment_h = [1e-4, 1e-8, 1e-12];
@@ -23,9 +23,14 @@ test_all_methods = false;
 % Set true to reuse a checkpoint created by this version of main2.
 % Keep all experiment settings and solver code unchanged when reusing it.
 reuse_prescribed = false;
-checkpoint = 'prescribed_results.mat';
+checkpoint = 'prescribed_results_rates.mat';
 
 %% Load problems
+
+% Run add_step_history.m once before running this script.
+assert(nargout('fr_cg') >= 6 && nargout('pr_cg') >= 6 && ...
+       nargout('tnm') >= 6, ...
+       'Run add_step_history.m to enable convergence tracking first.');
 
 [f14, g14, H14, g14_fd, H14_fd] = pr14_functions();
 [f16, g16, H16, g16_fd, H16_fd] = pr16_functions(p_param);
@@ -47,13 +52,13 @@ end
 settings = struct('n_values', n_values, 'p_param', p_param, ...
     'alpha0', alpha0, 'tolerance', tolerance, 'kmax', kmax, ...
     'h_values', h_values, 'assignment_h', assignment_h, ...
-    'test_all_methods', test_all_methods);
+    'test_all_methods', test_all_methods, 'rate_version', 1);
 
 %% Stage 1: prescribed starting points -- exact and FD experiments
 
 if reuse_prescribed
     S = load(checkpoint, 'results', 'settings');
-    assert(isequal(S.settings, settings), ...
+    assert(isequaln(S.settings, settings), ...
         'Checkpoint settings differ from the current configuration.');
     results = S.results;
 else
@@ -252,10 +257,10 @@ end
 
 %% Summary and saved results
 
-summary = struct2table(rmfield(results, {'x_final','xseq'}));
+summary = struct2table(rmfield(results, {'x_final','xseq','sseq','pseq'}));
 
 prescribed_selected = struct2table(rmfield( ...
-    prescribed_results(selected_indices), {'x_final','xseq'}));
+    prescribed_results(selected_indices), {'x_final','xseq','sseq','pseq'}));
 
 table1_exact = prescribed_selected(prescribed_selected.mode == 1,:);
 table2_parameters = table1_exact(:, {'problem','method','n', ...
@@ -272,7 +277,7 @@ writetable(table3_fd, 'table3_fd.csv');
 writetable(table4_random, 'table4_random.csv');
 
 save('assignment_results.mat', 'results', 'summary', ...
-     'starting_points', 'prescribed_selected', 'settings', ...
+     'starting_points', 'prescribed_selected', 'selected_indices', 'settings', ...
      'min_student_id', '-v7.3');
 
 %% Local functions
@@ -310,17 +315,23 @@ function r = run_experiment(problem, name, start_type, x0, ...
     tic;
     switch name
         case 'FR-CG'
-            [x,~,k,xseq,flag] = fr_cg(x0,f,g,alpha0,tolerance,kmax);
+            [x,~,k,xseq,flag,sseq] = fr_cg(x0,f,g,alpha0,tolerance,kmax);
         case 'PR-CG'
-            [x,~,k,xseq,flag] = pr_cg(x0,f,g,alpha0,tolerance,kmax);
+            [x,~,k,xseq,flag,sseq] = pr_cg(x0,f,g,alpha0,tolerance,kmax);
         case 'TNM'
-            [x,~,k,xseq,flag] = tnm(x0,f,g,H,alpha0,tolerance,kmax,cgmaxit);
+            [x,~,k,xseq,flag,sseq] = tnm(x0,f,g,H,alpha0,tolerance,kmax,cgmaxit);
     end
     elapsed_time = toc;
 
     f_final = f(x);
     grad_norm = norm(g(x));
     exact_grad_norm = norm(g_exact(x));
+
+    % Estimate order from accepted outer steps, not inner CG steps.
+    assert(numel(sseq) == k, 'Step history must contain k entries.');
+    [rate, pseq] = experimental_order(sseq, flag == 0 && ...
+        isfinite(exact_grad_norm) && exact_grad_norm <= tolerance);
+
 
     if mode == 2
         h = hH;
@@ -341,12 +352,14 @@ function r = run_experiment(problem, name, start_type, x0, ...
         'objective', f_final, 'gradient_norm', grad_norm, ...
         'exact_gradient_norm', exact_grad_norm, ...
         'time', elapsed_time, 'flag', flag, ...
-        'x_final', x, 'xseq', xseq);
+        'rate_of_convergence', rate, ...
+        'x_final', x, 'xseq', xseq, 'sseq', sseq, 'pseq', pseq);
 
     fprintf('Iterations: %d | f: %.12e | ||g||: %.6e\n', ...
         k, f_final, grad_norm);
     fprintf('Exact ||g||: %.6e | Time: %.6f s | Flag: %d\n', ...
         exact_grad_norm, elapsed_time, flag);
+    fprintf('Experimental order: %.6g\n', rate);
 end
 
 function best_idx = select_configuration(results, idx)
