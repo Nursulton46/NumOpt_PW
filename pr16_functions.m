@@ -1,5 +1,7 @@
-%% fuction export
 function [f_handle, grad_handle, hess_handle, grad_fd_handle, hess_fd_handle] = pr16_functions(p)
+%PR16_FUNCTIONS Problem 16 for a fixed parameter p.
+%   [f,g,H,gFD,HFD] = pr16_functions(p)
+%   Use f(x), g(x), H(x), gFD(x,h), HFD(x,h) with scalar step h.
     f_handle = @(arr) f_x(arr, p);
     grad_handle = @(arr) grad_f_x(arr, p);
     hess_handle = @(arr) hess_f_x(arr, p);
@@ -7,310 +9,71 @@ function [f_handle, grad_handle, hess_handle, grad_fd_handle, hess_fd_handle] = 
     hess_fd_handle = @(arr, h) hess_f_x_fd(arr, h, p);
 end
 
-
-%% gamma func
-function result = gamma(i, p)
-    result = 1 + (0.5*p ./ (9+i.^2)) ...
-               .* (1 + 0.2*(-1)^(p+i));
+function [i, gamma_i] = weights(n, p)
+    i = (1:n)';
+    gamma_i = 1 + (0.5*p ./ (9+i.^2)) .* (1 + 0.2*(-1).^(p+i));
 end
 
-
-%% fuction A
-function result = A(i)
-    result = i;
+function [i, b] = coefficients(n, p)
+    % Collect sin(x_i) from terms i+1 and i-1. Their weights differ
+    % by 2 except at the last coordinate, where term n+1 is absent.
+    [i, gamma_i] = weights(n, p);
+    b = 2*gamma_i;
+    b(n) = -(n-1)*gamma_i(n);
 end
 
-
-%% function B
-function result = B(i, n, p)
-    result = gamma(i-1, p);
-    result(i == 1) = 1;
-end
-
-
-%% function C
-function result = C(i, n, p)
-    result = gamma(i+1, p);
-    result(i == n) = 1;
-end
-
-
-%% function D_i_x
-function result = D_i_x(i, n, x, p)
-    result = sin(x);
-end
-
-
-%% function  D_i_bwr_x
-function result = D_i_bwr_x(i, n, x, p)
-    c = C(i-1, n, p);
-    result = -c.*cos(x);
-end
-
-
-%% function  D_i_fwr_x
-function result = D_i_fwr_x(i, n, x, p)
-    b = B(i+1, n, p);
-    result = b.*cos(x);
-end
-
-
-%% function D_i
-function result = D_i(i, n, x, y, z, p)
-    b = B(i, n, p);
-    c = C(i, n, p);
-    result = 1 - cos(x) ...
-               + b.*sin(z) ...
-               - c.*sin(y);
-end
-
-
-%% derivative function g_i
-function result = g_i(i, n, x, p)
-    dx = A(i) * D_i_x(i, n, x, p);
-
-    if n == 1
-        result = dx;
-
-    elseif i == 1
-        df = A(i+1) * D_i_fwr_x(i, n, x, p);
-        result = dx + df;
-
-    elseif i == n
-        db = A(i-1) * D_i_bwr_x(i, n, x, p);
-        result = db + dx;
-
-    else
-        db = A(i-1) * D_i_bwr_x(i, n, x, p);
-        df = A(i+1) * D_i_fwr_x(i, n, x, p);
-        result = db + dx + df;
-    end
-end
-
-
-%% gradient function grad_f_x
-function g = grad_f_x(arr, p)
-    arr = arr(:);
-    n = length(arr);
-    g = zeros(n, 1);
-
-    for i = 1:n
-        x = arr(i);
-        g(i) = g_i(i, n, x, p);
-    end
-end
-
-
-%% function f_i
-function result = f(i, n, x, y, z, p)
-    a = A(i);
-    d = D_i(i, n, x, y, z, p);
-    result = sum(a.*d);
-end
-
-
-
-%% fuction f
 function result = f_x(arr, p)
-    arr = arr(:);
-    n = length(arr);
-    X = [0; arr; 0];
-    total = 0;
-    for i = 1:n
-        x = X(i+1);
-        y = X(i+2);
-        z = X(i);
-
-        total = total + f(i, n, x, y, z, p);
-    end
-    result = total;
+    x = arr(:);
+    [i, b] = coefficients(numel(x), p);
+    result = sum(i.*(1-cos(x)) + b.*sin(x));
 end
 
-
-
-%% double derivative of D_{i} by x_{i}, x_{i}
-function result = D2_i_x_i_x_i(i, n, x, p)
-    result = A(i)*cos(x);
+function g = grad_f_x(arr, p)
+    x = arr(:);
+    [i, b] = coefficients(numel(x), p);
+    g = i.*sin(x) + b.*cos(x);
 end
 
-
-%% double derivative of D_{i} by x_{i}, x_{i-1}
-function result = D2_i_x_i_x_i1bwr(i, n, x, p)
-    result = 0;
-end
-
-
-%% double derivative of D_{i} by x_{i}, x_{i+1}
-function result = D2_i_x_i_x_i1fwr(i, n, x, p)
-    result = 0;
-end
-
-
-%% double derivative of D_{i} by x_{i}, x_{i-2}
-function result = D2_i_x_i_x_i2bwr(i, n, x, p)
-    result = 0;
-end
-
-
-%% double derivative of D_{i} by x_{i}, x_{i+2}
-function result = D2_i_x_i_x_i2fwr(i, n, x, p)
-    result = 0;
-end
-
-
-%% double derivative of D_{i-1} by x_{i}, x_{i}
-function result = D2_i1bwr_x_i_x_i(i, n, x, p)
-    a = A(i-1);
-    c = C(i-1, n, p);
-    result = a*c*sin(x);
-end
-
-
-%% double derivative of D_{i-1} by x_{i}, x_{i-1}
-function result = D2_i1bwr_x_i_x_i1bwr(i, n, x, p)
-    result = 0;
-end
-
-
-%% double derivative of D_{i-1} by x_{i}, x_{i+1}
-function result = D2_i1bwr_x_i_x_i1fwr(i, n, x, p)
-    result = 0;
-end
-
-
-%% double derivative of D_{i-1} by x_{i}, x_{i-2}
-function result = D2_i1bwr_x_i_x_i2bwr(i, n, x, p)
-    result = 0;
-end
-
-
-%% double derivative of D_{i-1} by x_{i}, x_{i+2}
-function result = D2_i1bwr_x_i_x_i2fwr(i, n, x, p)
-    result = 0;
-end
-
-
-%% double derivative of D_{i+1} by x_{i}, x_{i}
-function result = D2_i1fwr_x_i_x_i(i, n, x, p)
-    a = A(i+1);
-    b = B(i+1, n, p);
-    result = -a*b*sin(x);
-end
-
-
-%% double derivative of D_{i+1} by x_{i}, x_{i-1}
-function result = D2_i1fwr_x_i_x_i1bwr(i, n, x, p)
-    result = 0;
-end
-
-
-%% double derivative of D_{i+1} by x_{i}, x_{i+1}
-function result = D2_i1fwr_x_i_x_i1fwr(i, n, x, p)
-    result = 0;
-end
-
-
-%% double derivative of D_{i+1} by x_{i}, x_{i-2}
-function result = D2_i1fwr_x_i_x_i2bwr(i, n, x, p)
-    result = 0;
-end
-
-
-%% double derivative of D_{i+1} by x_{i}, x_{i+2}
-function result = D2_i1fwr_x_i_x_i2fwr(i, n, x, p)
-    result = 0;
-end
-
-
-%% Hessian
 function H = hess_f_x(arr, p)
-    arr = arr(:);
-    n = length(arr);
-
-    diagonal = zeros(n, 1);
-
-    derivatives = {
-        @D2_i1bwr_x_i_x_i;
-        @D2_i_x_i_x_i;
-        @D2_i1fwr_x_i_x_i
-    };
-
-    for i = 1:n
-        x = arr(i);
-        total = 0;
-        for l = max(1, i-1):min(n, i+1)
-            row = l-i+2;
-            derivative = derivatives{row};
-            total = total + derivative(i, n, x, p);
-        end
-        diagonal(i) = total;
-    end
-    H = spdiags(diagonal, 0, n, n);
+    x = arr(:);
+    n = numel(x);
+    [i, b] = coefficients(n, p);
+    d = i.*cos(x) - b.*sin(x);
+    H = spdiags(d, 0, n, n);
 end
 
+function sums = local_sums(shifted, i, base, left, right, gamma_i)
+    % Keep the original three local terms for finite differences.
+    % Row i represents a perturbation of x_i alone.
+    s = gamma_i.*sin(shifted);
+    prev = i(1:end-1).*(base(1:end-1) + left(1:end-1) - s(2:end));
+    center = i.*(1 - cos(shifted) + left - right);
+    next = i(2:end).*(base(2:end) + s(1:end-1) - right(2:end));
+    sums = [0; prev] + center + [next; 0];
+end
 
-
-%% local d_i
-function result = d_local(i, n, X, h, p)
-    result = 0;
-    for k = max(1, i-1):min(n, i+1)
-        x = X(k+1);
-        y = X(k+2);
-        z = X(k);
-
-        x = x + h*(k == i);
-        y = y + h*(k+1 == i);
-        z = z + h*(k-1 == i);
-
-        result = result + f(k, n, x, y, z, p);
+function [plus, minus, zero] = fd_values(x, h, p)
+    [i, gamma_i] = weights(numel(x), p);
+    base = 1 - cos(x);
+    s = gamma_i.*sin(x);
+    left = [0; s(1:end-1)];
+    right = [s(2:end); 0];
+    plus = local_sums(x+h, i, base, left, right, gamma_i);
+    minus = local_sums(x-h, i, base, left, right, gamma_i);
+    if nargout > 2
+        terms = i.*(base + left - right);
+        zero = [0; terms(1:end-1)] + terms + [terms(2:end); 0];
     end
 end
 
-
-%% Fin diff gradient
 function g = grad_f_x_fd(arr, h, p)
-    arr = arr(:);
-    n = length(arr);
-
-    X = [0; arr; 0];
-    g = zeros(n, 1);
-
-    for i = 1:n
-        d_plus = d_local(i, n, X, h, p);
-        d_minus = d_local(i, n, X, -h, p);
-        g(i) = (d_plus - d_minus)/(2*h);
-    end
+    [plus, minus] = fd_values(arr(:), h, p);
+    g = (plus - minus)/(2*h);
 end
 
-
-%% Fin diff H_ii
-function result = H_ii_fd(i, n, X, h, p)
-    d_plus = d_local(i, n, X, h, p);
-    d_zero = d_local(i, n, X, 0, p);
-    d_minus = d_local(i, n, X, -h, p);
-
-    result = (d_plus - 2*d_zero + d_minus)/(h^2);
-end
-
-
-%% Fin diff H
 function H = hess_f_x_fd(arr, h, p)
-    arr = arr(:);
-    n = length(arr);
-
-    X = [0; arr; 0];
-    diagonal = zeros(n, 1);
-
-    for i = 1:n
-        diagonal(i) = H_ii_fd(i, n, X, h, p);
-    end
-    H = spdiags(diagonal, 0, n, n);
+    n = numel(arr);
+    [plus, minus, zero] = fd_values(arr(:), h, p);
+    d = (plus - 2*zero + minus)/(h^2);
+    H = spdiags(d, 0, n, n);
 end
-
-
-
-
-
-
-
-

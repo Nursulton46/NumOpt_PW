@@ -21,6 +21,15 @@ function [x, p, k, xseq, flag, sseq] = pr_cg( ...
     g = grad_f_x(x);
     g = g(:);
 
+    % Relative stopping criteria (Laboratory Notes, Section 4.1)
+    g0_norm = norm(g);
+    if g0_norm == 0
+        rel_grad = 0;   % Initial point is already stationary
+    else
+        rel_grad = norm(g)/g0_norm;
+    end
+    rel_step = Inf;    % No accepted step yet
+
     p = -g;
     k = 0;
     sseq = zeros(kmax,1);
@@ -41,7 +50,7 @@ function [x, p, k, xseq, flag, sseq] = pr_cg( ...
     end
 
     % Main PR-CG loop
-    while norm(g) > tolerance && k < kmax
+    while k < kmax && ~(rel_grad < tolerance || rel_step < tolerance)
 
         gg = g' * g;
 
@@ -73,9 +82,18 @@ function [x, p, k, xseq, flag, sseq] = pr_cg( ...
         x_next = x + alpha*p;
         sseq(k+1) = norm(x_next - x);
 
+        % Relative increment (keep sseq as absolute step norms)
+        x_next_norm = norm(x_next);
+        if x_next_norm == 0
+            rel_step = Inf; % Ratio undefined at zero: use gradient test
+        else
+            rel_step = sseq(k+1)/x_next_norm;
+        end
+
         % Compute new gradient
         g_next = grad_f_x(x_next);
         g_next = g_next(:);
+        rel_grad = norm(g_next)/g0_norm;
 
         % Polak-Ribiere coefficient
         beta = (g_next' * (g_next - g)) / gg;
@@ -101,7 +119,8 @@ function [x, p, k, xseq, flag, sseq] = pr_cg( ...
     % Check convergence
     sseq = sseq(1:k);
 
-    if norm(g) <= tolerance
+    % Stop successfully if either relative criterion is satisfied.
+    if flag ~= 2 && (rel_grad < tolerance || rel_step < tolerance)
         flag = 0;
     end
 

@@ -7,8 +7,8 @@ close all;
 n_values = [2, 1000];
 
 alpha0 = 1;
-tolerance = 1e-5;
-kmax = 5000;
+tolerance = 1e-8;
+kmax = 5500;
 
 p_param = 2;                       % Verify your assigned p
 min_student_id = 359220;

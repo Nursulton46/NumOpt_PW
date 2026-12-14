@@ -1,5 +1,7 @@
-%% function export
-function [f_handle, grad_handle, hess_handle,grad_fd_handle, hess_fd_handle] = pr14_functions()
+function [f_handle, grad_handle, hess_handle, grad_fd_handle, hess_fd_handle] = pr14_functions()
+%PR14_FUNCTIONS Problem 14 with zero boundary values x_0 = x_{n+1} = 0.
+%   [f,g,H,gFD,HFD] = pr14_functions()
+%   Use f(x), g(x), H(x), gFD(x,h), HFD(x,h) with scalar step h.
     f_handle = @f_x;
     grad_handle = @grad_f_x;
     hess_handle = @hess_f_x;
@@ -7,7 +9,69 @@ function [f_handle, grad_handle, hess_handle,grad_fd_handle, hess_fd_handle] = p
     hess_fd_handle = @hess_f_x_fd;
 end
 
+function [r, u, b] = residual(x)
+    n = numel(x);
+    b = B(n);
+    u = x + C((1:n)', n);
+    r = 2*x - [0; x(1:end-1)] - [x(2:end); 0] + b*u.^3;
+end
 
+function result = f_x(arr)
+    r = residual(arr(:));
+    result = 0.5 * (r.' * r);
+end
+
+function g = grad_f_x(arr)
+    % J is symmetric tridiagonal with off-diagonals equal to -1.
+    [r, u, b] = residual(arr(:));
+    a = 2 + 3*b*u.^2;
+    g = a.*r - [0; r(1:end-1)] - [r(2:end); 0];
+end
+
+function H = hess_f_x(arr)
+    % H = J'*J + diag(6*b*u.*r). Each existing neighbor adds 1
+    % to the main diagonal of J'*J.
+    [r, u, b] = residual(arr(:));
+    n = numel(r);
+    a = 2 + 3*b*u.^2;
+    d = a.^2 + 6*b*u.*r + 2;
+    d(1) = d(1) - 1;
+    d(n) = d(n) - 1;
+
+    % Build only the two upper bands, then reflect them.
+    j = (1:n-1)';
+    k = (1:n-2)';
+    first = -(a(j) + a(j+1));
+    U = sparse([j; k], [j+1; k+2], [first(:); ones(numel(k),1)], n, n);
+    H = spdiags(d, 0, n, n) + U + U.';
+end
+
+function g = grad_f_x_fd(arr, h)
+    x = arr(:);
+    n = numel(x);
+    c = C((1:n)', n);
+    b = B(n);
+    left = [0; x(1:end-1)];
+    right = [x(2:end); 0];
+    cubic = b*(x+c).^3;
+    plus = local_sums(x+h, x, left, right, cubic, b, c);
+    minus = local_sums(x-h, x, left, right, cubic, b, c);
+    % Central difference with the additional factor 1/2 from f.
+    g = (plus - minus)/(4*h);
+end
+
+function sums = local_sums(shifted, x, left, right, cubic, b, c)
+    % Entry i changes only x_i. Collect D_{i-1}, D_i and D_{i+1}
+    % in the same order as the scalar d_local used by the FD Hessian.
+    center = (2*shifted - left - right + b*(shifted+c).^3).^2;
+    prev = (2*x(1:end-1) - left(1:end-1) - shifted(2:end) ...
+            + cubic(1:end-1)).^2;
+    next = (2*x(2:end) - shifted(1:end-1) - right(2:end) ...
+            + cubic(2:end)).^2;
+    sums = [0; prev] + center + [next; 0];
+end
+
+%% Original scalar finite-difference Hessian and its helpers
 %% constant A
 function result = A()
     result = 2;
@@ -34,359 +98,6 @@ function result = D_i(i, n, x, y, z)
 end
 
 
-%% function derivative : d D_i / d x_i
-function result = D_i_x(i, n, x, y, z)
-
-    a = A();
-    b = B(n);
-    c = C(i, n);
-
-    result = 2*a^2*x - a*y - a*z ...
-           + 4*a*b*x^3 ...
-           + 9*a*b*c*x^2 ...
-           + 6*a*b*c^2*x ...
-           + a*b*c^3 ...
-           - a*y ...
-           - 3*b*x^2*y ...
-           - 6*b*c*x*y ...
-           - 3*b*c^2*y ...
-           - a*z ...
-           - 3*b*x^2*z ...
-           - 6*b*c*x*z ...
-           - 3*b*c^2*z ...
-           + a*b*(x+c)^3 ...
-           + 3*a*b*x*(x+c)^2 ...
-           - 3*b*(x+c)^2*y ...
-           - 3*b*(x+c)^2*z ...
-           + 6*b^2*(x+c)^5;
-end
-
-%% function derivative : d D_{i+1} / d x_i
-function result = D_i_fwr_x(i, n, x, y, z, v)
-    a = A();
-    b = B(n);
-    c = C(i-1, n);
-
-    result = -2*a*y + 2*v + 2*x ...
-             -b*y^3 ...
-             -3*b*c*y^2 ...
-             -3*b*c^2*y ...
-             -b*c^3 ...
-             -b*(y+c)^3;
-
-end
-
-
-%% function derivative : d D_{i-1} / d x_i
-function result = D_i_bwr_x(i, n, x, y, z, w)
-    a = A();
-    b = B(n);
-    c = C(i+1, n);
-
-    result = -2*a*z + 2*w + 2*x ...
-             -b*z^3 ...
-             -3*b*c*z^2 ...
-             -3*b*c^2*z ...
-             -b*c^3 ...
-             -b*(z+c)^3;
-end
-
-
-%% function derivative : d D_i / d x_{i-1}
-function result = D_i_y(i, n, x, y, z)
-    a = A();
-    b = B(n);
-    c = C(i, n);
-
-    result = -a*x ...
-             -a*x + 2*y + z ...
-             -b*x^3 ...
-             -3*b*c*x^2 ...
-             -3*b*c^2*x ...
-             -b*c^3 ...
-             +z ...
-             -b*(x+c)^3;
-end
-
-
-%% function derivative : d D_i / d x_{i+1}
-function result = D_i_z(i, n, x, y, z)
-    a = A();
-    b = B(n);
-    c = C(i, n);
-
-    result = -a*x ...
-             +y ...
-             -a*x + y + 2*z ...
-             -b*x^3 ...
-             -3*b*c*x^2 ...
-             -3*b*c^2*x ...
-             -b*c^3 ...
-             -b*(x+c)^3;
-end
-
-
-%% function derivative : g_i
-function result = g_i(i, n, x, y, z, v, w)
-    dx = D_i_x(i, n, x, y, z);
-    if n == 1
-        result = 0.5 * dx;
-
-    elseif i == 1
-        db = D_i_bwr_x(i, n, x, y, z, w);
-        result = 0.5 * (dx + db);
-
-    elseif i == n
-        df = D_i_fwr_x(i, n, x, y, z, v);
-        result = 0.5 * (df + dx);
-
-    else
-        df = D_i_fwr_x(i, n, x, y, z, v);
-        db = D_i_bwr_x(i, n, x, y, z, w);
-
-        result = 0.5 * (df + dx + db);
-    end
-end
-
-
-
-%% gradient vector g
-function g = grad_f_x(arr)
-    arr = arr(:);
-    n = length(arr);
-    X = [0; 0; arr; 0; 0];
-    g = zeros(n, 1);
-
-    for i = 1:n
-        % because array is padded by 2,  [0, x, 0]
-        x = X(i+2);
-        y = X(i+1);
-        z = X(i+3);
-        v = X(i);
-        w = X(i+4);
-
-        g(i) = g_i(i, n, x, y, z, v, w);
-    end
-end
-
-
-%% function f
-function result = f_x(arr)
-    n = length(arr);
-    total = 0;
-
-    for i = 1:n
-        x = arr(i);
-        if i == 1
-            y = 0;
-        else
-            y = arr(i-1);
-        end
-
-        if i == n
-            z = 0;
-        else
-            z = arr(i+1);
-        end
-        total = total + D_i(i, n, x, y, z);
-    end
-    result = total / 2;
-end
-
-%% double derivative of D_{i} by x_{i}, x_{i}
-function result = D2_i_x_i_x_i(i, n, x, y, z, v, w)
-    a = A();
-    b = B(n);
-    c = C(i, n);
-
-    result = 2*a^2 ...
-             + 12*a*b*x^2 ...
-             + 18*a*b*c*x ...
-             + 6*a*b*c^2 ...
-             - 6*b*x*y ...
-             - 6*b*c*y ...
-             - 6*b*x*z ...
-             - 6*b*c*z ...
-             + 3*a*b*(x+c)^2 ...
-             + 3*a*b*(x+c)^2 ...
-             + 6*a*b*x*(x+c) ...
-             - 6*b*(x+c)*y ...
-             - 6*b*(x+c)*z ...
-             + 30*b^2*(x+c)^4;
-end
-
-
-
-%% double derivative of D_{i} by x_{i}, x_{i-1}
-function result = D2_i_x_i_x_i1bwr(i, n, x, y, z, v, w)
-    a = A();
-    b = B(n);
-    c = C(i, n);
-
-    result = -2*a ...
-             - 3*b*x^2 ...
-             - 6*b*c*x ...
-             - 3*b*c^2 ...
-             - 3*b*(x+c)^2;
-end
-
-%% double derivative of D_{i} by x_{i}, x_{i+1}
-function result = D2_i_x_i_x_i1fwr(i, n, x, y, z, v, w)
-
-    a = A();
-    b = B(n);
-    c = C(i, n);
-
-    result = -2*a ...
-             - 3*b*x^2 ...
-             - 6*b*c*x ...
-             - 3*b*c^2 ...
-             - 3*b*(x+c)^2;
-end
-
-
-%% double derivative of D_{i} by x_{i}, x_{i-2}
-function result = D2_i_x_i_x_i2bwr(i, n, x, y, z, v, w)
-    result = 0;
-end
-
-
-%% double derivative of D_{i} by x_{i}, x_{i+2}
-function result = D2_i_x_i_x_i2fwr(i, n, x, y, z, v, w)
-    result = 0;
-end
-
-
-%% double derivative of D_{i-1} by x_{i}, x_{i}
-function result = D2_i1bwr_x_i_x_i(i, n, x, y, z, v, w)
-    result = 2;
-end
-
-
-%% double derivative of D_{i-1} by x_{i}, x_{i-1}
-function result = D2_i1bwr_x_i_x_i1bwr(i, n, x, y, z, v, w)
-    a = A();
-    b = B(n);
-    c = C(i-1, n);
-
-    result = -2*a ...
-             - 3*b*y^2 ...
-             - 6*b*c*y ...
-             - 3*b*c^2 ...
-             - 3*b*(y+c)^2;
-end
-
-
-%% double derivative of D_{i-1} by x_{i}, x_{i+1}
-function result = D2_i1bwr_x_i_x_i1fwr(i, n, x, y, z, v, w)
-    result = 0;
-end
-
-
-%% double derivative of D_{i-1} by x_{i}, x_{i-2}
-function result = D2_i1bwr_x_i_x_i2bwr(i, n, x, y, z, v, w)
-    result = 2;
-end
-
-
-%% double derivative of D_{i-1} by x_{i}, x_{i+2}
-function result = D2_i1bwr_x_i_x_i2fwr(i, n, x, y, z, v, w)
-    result = 0;
-end
-
-
-%% double derivative of D_{+1i} by x_{i}, x_{i}
-function result = D2_i1fwr_x_i_x_i(i, n, x, y, z, v, w)
-    result = 2;
-end
-
-
-%% double derivative of D_{i+1} by x_{i}, x_{i-1}
-function result = D2_i1fwr_x_i_x_i1bwr(i, n, x, y, z, v, w)
-    result = 0;
-end
-
-
-%% double derivative of D_{i+1} by x_{i}, x_{i+1}
-function result = D2_i1fwr_x_i_x_i1fwr(i, n, x, y, z, v, w)
-    a = A();
-    b = B(n);
-    c = C(i+1, n);
-
-    result = -2*a ...
-             - 3*b*z^2 ...
-             - 6*b*c*z ...
-             - 3*b*c^2 ...
-             - 3*b*(z+c)^2;
-end
-
-
-%% double derivative of D_{i+1} by x_{i}, x_{i-2}
-function result = D2_i1fwr_x_i_x_i2bwr(i, n, x, y, z, v, w)
-    result = 0;
-end
-
-
-%% double derivative of D_{i+1} by x_{i}, x_{i+2}
-function result = D2_i1fwr_x_i_x_i2fwr(i, n, x, y, z, v, w)
-    result = 2;
-end
-
-
-
-%% Hessian
-function H = hess_f_x(arr)
-    arr = arr(:);
-    n = length(arr);
-
-    X = [0; 0; arr; 0; 0];
-    H = spalloc(n, n, 5*n);
-
-    derivatives = {
-        @D2_i1bwr_x_i_x_i2bwr, ...
-        @D2_i1bwr_x_i_x_i1bwr, ...
-        @D2_i1bwr_x_i_x_i, ...
-        @D2_i1bwr_x_i_x_i1fwr, ...
-        @D2_i1bwr_x_i_x_i2fwr;
-
-        @D2_i_x_i_x_i2bwr, ...
-        @D2_i_x_i_x_i1bwr, ...
-        @D2_i_x_i_x_i, ...
-        @D2_i_x_i_x_i1fwr, ...
-        @D2_i_x_i_x_i2fwr;
-
-        @D2_i1fwr_x_i_x_i2bwr, ...
-        @D2_i1fwr_x_i_x_i1bwr, ...
-        @D2_i1fwr_x_i_x_i, ...
-        @D2_i1fwr_x_i_x_i1fwr, ...
-        @D2_i1fwr_x_i_x_i2fwr
-    };
-
-    for i = 1:n
-        x = X(i+2);
-        y = X(i+1);
-        z = X(i+3);
-        v = X(i);
-        w = X(i+4);
-
-        for j = max(1, i-2):min(n, i+2)
-            total = 0;
-
-            for l = max(1, i-1):min(n, i+1)
-                row = l-i+2;
-                col = j-i+3;
-                derivative = derivatives{row, col};
-                total = total + ...
-                    derivative(i, n, x, y, z, v, w);
-            end
-
-            H(i,j) = 0.5*total;
-        end
-    end
-end
-
-
-
 %% fin diff D(x,i)
 function result = D_i_shift(k, n, X, i, hi, j, hj)
     x = X(k+1);
@@ -411,23 +122,6 @@ function result = d_local(i, n, X, h)
             D_i_shift(k, n, X, i, h, i, 0);
     end
 end
-
-%% fin diff gradient
-function g = grad_f_x_fd(arr, h)
-    arr = arr(:);
-    n = length(arr);
-    X = [0; arr; 0];
-    g = zeros(n, 1);
-
-    for i = 1:n
-
-        d_plus = d_local(i, n, X, h);
-        d_minus = d_local(i, n, X, -h);
-
-        g(i) = (d_plus - d_minus)/(4*h);
-    end
-end
-
 
 %% fin diff H_ii
 function result = H_ii_fd(i, n, X, h)
@@ -500,5 +194,3 @@ function H = hess_f_x_fd(arr, h)
     % Assemble symmetric Hessian
     H = H0 + H1 + H1' + H2 + H2';
 end
-
-
