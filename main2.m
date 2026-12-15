@@ -4,17 +4,17 @@ close all;
 
 %% Parameters
 
-n_values = [2, 1000];
+n_values = [2, 1e+3, 1e+5];
 
 alpha0 = 1;
 tolerance = 1e-8;
-kmax = 5500;
+kmax = 2500;
 
 p_param = 2;                       % Verify your assigned p
 min_student_id = 359220;
 % Include 1e-5 as an additional exploratory test.
-h_values = [1e-4, 1e-5, 1e-8, 1e-12];
-assignment_h = [1e-4, 1e-8, 1e-12];
+h_values = [1e-4, 1e-8, 1e-12];
+assignment_h = h_values;
 
 % false: P14 = PR-CG/TNM; P16 = FR-CG/TNM
 % true:  test all three methods on both problems
@@ -143,7 +143,7 @@ for i = 1:numel(problems)
                    [prescribed_results.mode] == 1);
 
         % Assume flag = 0 denotes successful convergence.
-        candidates = idx([prescribed_results(idx).flag] == 0 & ...
+        candidates = idx([prescribed_results(idx).flag] == 3 & ...
             isfinite([prescribed_results(idx).exact_gradient_norm]) & ...
             [prescribed_results(idx).exact_gradient_norm] <= tolerance);
 
@@ -329,7 +329,7 @@ function r = run_experiment(problem, name, start_type, x0, ...
 
     % Estimate order from accepted outer steps, not inner CG steps.
     assert(numel(sseq) == k, 'Step history must contain k entries.');
-    [rate, pseq] = experimental_order(sseq, flag == 0 && ...
+    [rate, pseq] = experimental_order(sseq, flag == 3 && ...
         isfinite(exact_grad_norm) && exact_grad_norm <= tolerance);
 
 
@@ -368,7 +368,7 @@ function best_idx = select_configuration(results, idx)
     scores = [results(idx).exact_gradient_norm];
     scores(~isfinite(scores)) = Inf;
 
-    successful = [results(idx).flag] == 0 & isfinite(scores);
+    successful = [results(idx).flag] == 3 & isfinite(scores);
     if any(successful)
         scores(~successful) = Inf;
     end

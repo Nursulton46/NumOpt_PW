@@ -113,7 +113,7 @@ for pp = 1:numel(problems)
                 run = R(id);
                 path = run.xseq;
                 label = allowed{mm};
-                if run.flag ~= 0
+                if run.flag ~= 3
                     label = sprintf('%s (flag %d)',label,run.flag);
                 end
                 % Show the chosen FD step sizes in the legend where applicable.
