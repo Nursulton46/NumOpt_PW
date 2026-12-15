@@ -1,5 +1,5 @@
 %% function export
-function [f_handle, grad_handle, hess_handle,grad_fd_handle, hess_fd_handle] = pr14_functions()
+function [f_handle, grad_handle, hess_handle,grad_fd_handle, hess_fd_handle] = pr14_functions_no_vect()
     f_handle = @f_x;
     grad_handle = @grad_f_x;
     hess_handle = @hess_f_x;

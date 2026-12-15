@@ -1,0 +1,7 @@
+
+1. problems : problem14, problem 16
+2. methods : (PR-CG, TNM), (FR-CG, TNM) +(exact derivative, fin diff)
+3. i will run each model for n=2, 10^3, 10^5
+4. particularly in case of find diff. i follow such pair configuration (n, h) =[ (2, 10^{-12, -8, -4}), (10^3, 10^{-12, -8, -4}), (10^5, 10^{-12, -8, -4}) ]
+5. for n=2 i do top view plot
+6. i will run for 2 starting points. (2nd point is gotten after i reach(or not reach) minimum with prescribed 1st point )
