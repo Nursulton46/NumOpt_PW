@@ -188,7 +188,7 @@ function z = truncated_cg(B, c, eta, cgmaxit)
         % Preserve TNM truncation for indefinite Hessians.
         if ~isfinite(curvature) || curvature <= 0
             if j == 1
-                z = c;
+                z = w;
             end
             return;
         end

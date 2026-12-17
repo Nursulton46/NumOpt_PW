@@ -2,6 +2,9 @@ function [f_handle, grad_handle, hess_handle, grad_fd_handle, hess_fd_handle] = 
 %PR14_FUNCTIONS Problem 14 with zero boundary values x_0 = x_{n+1} = 0.
 %   [f,g,H,gFD,HFD] = pr14_functions()
 %   Use f(x), g(x), H(x), gFD(x,h), HFD(x,h) with scalar step h.
+%   FD uses parfor for multiple blocks with Parallel Computing Toolbox.
+%   Small inputs and installations without the toolbox run serially.
+%   For repeated calls, start a pool before timing the solvers.
     f_handle = @f_x;
     grad_handle = @grad_f_x;
     hess_handle = @hess_f_x;
@@ -46,23 +49,9 @@ function H = hess_f_x(arr)
     H = spdiags(d, 0, n, n) + U + U.';
 end
 
-function g = grad_f_x_fd(arr, h)
-    x = arr(:);
-    n = numel(x);
-    c = C((1:n)', n);
-    b = B(n);
-    left = [0; x(1:end-1)];
-    right = [x(2:end); 0];
-    cubic = b*(x+c).^3;
-    plus = local_sums(x+h, x, left, right, cubic, b, c);
-    minus = local_sums(x-h, x, left, right, cubic, b, c);
-    % Central difference with the additional factor 1/2 from f.
-    g = (plus - minus)/(4*h);
-end
-
 function sums = local_sums(shifted, x, left, right, cubic, b, c)
     % Entry i changes only x_i. Collect D_{i-1}, D_i and D_{i+1}
-    % in the same order as the scalar d_local used by the FD Hessian.
+    % in global index order.
     center = (2*shifted - left - right + b*(shifted+c).^3).^2;
     prev = (2*x(1:end-1) - left(1:end-1) - shifted(2:end) ...
             + cubic(1:end-1)).^2;
@@ -71,14 +60,6 @@ function sums = local_sums(shifted, x, left, right, cubic, b, c)
     sums = [0; prev] + center + [next; 0];
 end
 
-%% Original scalar finite-difference Hessian and its helpers
-%% constant A
-function result = A()
-    result = 2;
-end
-
-
-%% function B
 function result = B(n)
     result = 1 / (2 * (n + 1)^2);
 end
@@ -89,108 +70,94 @@ function result = C(i, n)
     result = i / (n + 1) + 1;
 end
 
-%% function D_i
-function result = D_i(i, n, x, y, z)
-    a = A();
-    b = B(n);
-    c = C(i, n);
-    result = (a*x - y - z + b*(x+c)^3)^2;
+
+function g = grad_f_x_fd(arr, h)
+    g = fd_blocks(arr, h, false);
 end
 
-
-%% fin diff D(x,i)
-function result = D_i_shift(k, n, X, i, hi, j, hj)
-    x = X(k+1);
-    y = X(k);
-    z = X(k+2);
-
-    x = x + hi*(k == i)   + hj*(k == j);
-    y = y + hi*(k-1 == i) + hj*(k-1 == j);
-    z = z + hi*(k+1 == i) + hj*(k+1 == j);
-
-    result = D_i(k, n, x, y, z);
-end
-
-
-%% fin diff d(x, i)
-function result = d_local(i, n, X, h)
-    result = 0;
-
-    for k = max(1, i-1):min(n, i+1)
-
-        result = result + ...
-            D_i_shift(k, n, X, i, h, i, 0);
-    end
-end
-
-%% fin diff H_ii
-function result = H_ii_fd(i, n, X, h)
-    d_plus = d_local(i, n, X, h);
-    d_zero = d_local(i, n, X, 0);
-    d_minus = d_local(i, n, X, -h);
-
-    result = (d_plus - 2*d_zero + d_minus)/(2*h^2);
-end
-
-
-%% H_ij helper
-function result = delta_D(k, n, X, i, j, h)
-    d_ij = D_i_shift(k, n, X, i, h, j, h);
-    d_i  = D_i_shift(k, n, X, i, h, j, 0);
-    d_j  = D_i_shift(k, n, X, i, 0, j, h);
-    d_0  = D_i_shift(k, n, X, i, 0, j, 0);
-
-    result = d_ij - d_i - d_j + d_0;
-end
-
-
-%% fin diff H_ij
-function result = H_ij_fd(i, j, n, X, h)
-    if j == i+1
-        d1 = delta_D(i, n, X, i, j, h);
-        d2 = delta_D(i+1, n, X, i, j, h);
-        result = (d1 + d2)/(2*h^2);
-    elseif j == i+2
-        d1 = delta_D(i+1, n, X, i, j, h);
-        result = d1/(2*h^2);
-    else
-        result = 0;
-    end
-end
-
-
-%% fin diff H
 function H = hess_f_x_fd(arr, h)
-    arr = arr(:);
-    n = length(arr);
-    X = [0; arr; 0];
 
-    diagonal = zeros(n, 1);
-    off_diag1 = zeros(max(n-1, 0), 1);
-    off_diag2 = zeros(max(n-2, 0), 1);
+    bands = fd_blocks(arr, h, true);
+    n = size(bands, 1);
+    i = (1:n-1)';
+    j = (1:n-2)';
+    U = sparse([i; j], [i+1; j+2], [bands(i,2); bands(j,3)], n, n);
+    H = spdiags(bands(:,1), 0, n, n) + U + U.';
+end
 
-    for i = 1:n
-        % Diagonal elements
-        diagonal(i) = H_ii_fd(i, n, X, h);
-        % First upper off-diagonal
-        if i+1 <= n
-            off_diag1(i) = H_ij_fd(i, i+1, n, X, h);
-        end
-        % Second upper off-diagonal
-        if i+2 <= n
-            off_diag2(i) = H_ij_fd(i, i+2, n, X, h);
-        end
+function out = fd_blocks(arr, h, wantH)
+    validateattributes(h, {'numeric'}, {'scalar','real','finite','positive'});
+    x = arr(:);
+    n = numel(x);
+    blockSize = 4096;
+    count = ceil(n/blockSize);
+    if count <= 1 || ~license('test','Distrib_Computing_Toolbox') ...
+            || isempty(ver('parallel'))
+        out = fd_block(x, 1, n, n, h, wantH);
+        return
     end
 
-    % Valid indices
-    i0 = (1:n)';
-    i1 = (1:n-1)';
-    i2 = (1:n-2)';
+    % Each block owns [lo,hi]. The two extra entries on each side
+    % are read-only neighbors. Only global endpoints use zero padding.
+    chunks = cell(count,1);
+    parts = cell(count,1);
+    for t = 1:count
+        lo = (t-1)*blockSize + 1;
+        hi = min(t*blockSize,n);
+        chunks{t} = x(max(1,lo-2):min(n,hi+2));
+    end
+    parfor t = 1:count
+        first = (t-1)*blockSize + 1;
+        last = min(t*blockSize,n);
+        parts{t} = fd_block(chunks{t}, first, last, n, h, wantH);
+    end
+    out = vertcat(parts{:});
+end
 
-    % Construct sparse diagonal matrices
-    H0 = sparse(i0, i0, diagonal, n, n);
-    H1 = sparse(i1, i1+1, off_diag1, n, n);
-    H2 = sparse(i2, i2+2, off_diag2, n, n);
-    % Assemble symmetric Hessian
-    H = H0 + H1 + H1' + H2 + H2';
+function out = fd_block(x, lo, hi, n, h, wantH)
+    start = max(1,lo-2);
+    idx = (start:start+numel(x)-1)';
+    owned = (lo:hi)' - start + 1;
+
+    % C uses the global term index, including for neighboring terms.
+    c = C(idx,n);
+    b = B(n);
+    left = [0; x(1:end-1)];
+    right = [x(2:end); 0];
+    cubic = b*(x+c).^3;
+    plus = local_sums(x+h, x, left, right, cubic, b, c);
+    minus = local_sums(x-h, x, left, right, cubic, b, c);
+    if ~wantH
+        out = (plus(owned)-minus(owned))/(4*h);
+        return
+    end
+
+    base = local_sums(x, x, left, right, cubic, b, c);
+    out = zeros(numel(owned),3);
+    out(:,1) = (plus(owned)-2*base(owned)+minus(owned))/(2*h^2);
+
+    % Only the smaller global index owns a mixed pair. For (i,i+1)
+    % perturb center/right of D_i and left/center of D_{i+1}.
+    rows = idx(owned) < n;
+    q = owned(rows);
+    out(rows,2) = (delta(q, 0,1,x,left,right,c,b,h) ...
+                 + delta(q+1,-1,0,x,left,right,c,b,h))/(2*h^2);
+
+    % For (i,i+2), only D_{i+1} depends on both variables.
+    rows = idx(owned) <= n-2;
+    q = owned(rows);
+    out(rows,3) = delta(q+1,-1,1,x,left,right,c,b,h)/(2*h^2);
+end
+
+function value = delta(k, a, d, x, left, right, c, b, h)
+    % Offsets -1,0,+1 select left, center, right of each term k.
+    % All four evaluations start from the same unmodified triples.
+    u = x(k);
+    y = left(k);
+    z = right(k);
+    ck = c(k);
+    D = @(s,t) (2*(u+s*(a==0)+t*(d==0)) ...
+        - (y+s*(a==-1)+t*(d==-1)) - (z+s*(a==1)+t*(d==1)) ...
+        + b*(u+s*(a==0)+t*(d==0)+ck).^3).^2;
+    value = D(h,h) - D(h,0) - D(0,h) + D(0,0);
 end
