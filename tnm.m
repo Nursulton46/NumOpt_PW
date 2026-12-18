@@ -1,5 +1,5 @@
 function [x, p, k, xseq, flag, sseq] = tnm( ...
-    x_arr, f_x, grad_f_x, hess_f_x, alpha0, tolerance, kmax, cgmaxit)
+    x_arr, f_x, grad_f_x, hess_f_x, alpha0, tolerance, kmax, cgmaxit, c1, rho, btmax)
 
     % Stopping flags:
     % 1 = maximum iterations
@@ -41,10 +41,6 @@ function [x, p, k, xseq, flag, sseq] = tnm( ...
     p = -g;
     k = 0;
     sseq = zeros(kmax,1);
-
-    c1 = 1e-4;
-    rho = 0.7;
-    btmax = 50;
 
     flag = 1;
 

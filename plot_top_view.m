@@ -5,7 +5,7 @@ close all;
 %% Load previously saved experiments (no solver reruns)
 results_file = 'assignment_results.mat';
 output_dir = 'figures';
-assert(isfile(results_file), 'Missing %s. Run main2 first.', results_file);
+assert(isfile(results_file), 'Missing %s. Run main first.', results_file);
 S = load(results_file);
 assert(isfield(S,'results') && isfield(S,'settings') && ...
        isfield(S,'starting_points'), 'Incomplete results MAT file.');
@@ -92,7 +92,7 @@ for pp = 1:numel(problems)
     fractions = linspace(0,1,24).^2;
     levels = unique(finite_z(1+round(fractions*(numel(finite_z)-1))));
 
-    fig = figure('Color','w','Name',sprintf('Problem %d top view',problem), ...
+    fig = figure('Visible','off','Color','w','Name',sprintf('Problem %d top view',problem), ...
                  'Position',[80 80 1450 850]);
     tl = tiledlayout(fig,2,3,'TileSpacing','compact','Padding','compact');
     title(tl,sprintf('Problem %d: optimization paths (n = 2)',problem));
@@ -100,6 +100,9 @@ for pp = 1:numel(problems)
     for ss = 1:2
         for mode = 1:3
             ax = nexttile(tl);
+            if isprop(ax,'Toolbar') && ~isempty(ax.Toolbar)
+                ax.Toolbar.Visible = 'off';
+            end
             hold(ax,'on');
             if numel(levels)>1
                 contour(ax,X1,X2,Z,levels,'LineColor',[0.78 0.78 0.78], ...
@@ -144,8 +147,33 @@ for pp = 1:numel(problems)
     end
     % Circle = starting point, crosses = final iterates (not necessarily minima).
     base = fullfile(output_dir,sprintf('problem%d_top_view',problem));
-    exportgraphics(fig,[base '.pdf'],'ContentType','vector');
-    exportgraphics(fig,[base '.png'],'Resolution',300);
-    savefig(fig,[base '.fig']);
-    fprintf('Saved %s (.pdf, .png, .fig)\n',base);
+    drawnow;
+    % Save the editable figure before attempting either export.
+    fig_file = [base '.fig'];
+    set(fig,'PaperUnits','inches');
+    set(fig,'PaperSize',[14.5 8.5], ...
+            'PaperPosition',[0 0 14.5 8.5], ...
+            'PaperPositionMode','manual');
+    savefig(fig,fig_file);
+    fprintf('Saved %s\n',fig_file);
+
+    % Use print rather than exportgraphics to avoid the exporter cleanup bug.
+    % If MATLAB invalidates a figure, reopen the saved copy for the next format.
+    formats = {'png','pdf'};
+    devices = {'-dpng','-dpdf'};
+    for ee = 1:numel(formats)
+        outfile = [base '.' formats{ee}];
+        try
+            if ~isgraphics(fig,'figure')
+                fig = openfig(fig_file,'invisible');
+            end
+            print(fig,outfile,devices{ee},'-r300');
+            fprintf('Saved %s\n',outfile);
+        catch ME
+            warning('Could not save %s: %s',outfile,ME.message);
+            % The FIG file is already safe. Use a fresh figure for the next export.
+            if isgraphics(fig,'figure'), close(fig); end
+        end
+    end
+    if isgraphics(fig,'figure'), close(fig); end
 end

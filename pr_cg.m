@@ -1,5 +1,5 @@
 function [x, p, k, xseq, flag, sseq] = pr_cg( ...
-    x_arr, f_x, grad_f_x, alpha0, tolerance, kmax)
+    x_arr, f_x, grad_f_x, alpha0, tolerance, kmax, c1, rho, btmax)
 
     % Stopping flags:
     % 1 = maximum iterations
@@ -39,9 +39,6 @@ function [x, p, k, xseq, flag, sseq] = pr_cg( ...
     k = 0;
     sseq = zeros(kmax,1);
 
-    c1 = 1e-4;
-    rho = 0.7;
-    btmax = 50;
 
     flag = 1;
 
