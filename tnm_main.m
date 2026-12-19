@@ -5,8 +5,8 @@
 
 
 %% Problems and derivative choices
-problems = [16];
-n_values = [1e+5];
+problems = [14];
+n_values = [1e+3];
 p_param = 2;
 
 % Set any switch to false to skip that case.
@@ -16,16 +16,16 @@ run_all_fd     = true;   % 3. FD gradient and FD Hessian
 
 % Each setting accepts a scalar or a vector, e.g. [1e-4 1e-8 1e-12].
 % Each step gives one run in its own case. The two lists are independent.
-h_fd_hessian = [1e-4];
-h_all_fd_gradient = [1e-4, 1e-12];
-h_all_fd_hessian  = [1e-4];
+h_fd_hessian = [1e-8];
+h_all_fd_gradient = [1e-4];
+h_all_fd_hessian  = [1e-8];
 
 %% Edit any of these six sets to search their full Cartesian product
 rho_values = [0.7];
 btmax_values = 200;
-c1_values = [1e-5 ];
+c1_values = [1e-4 ];
 alpha0_values = [ 1];
-kmax_values = 3000;
+kmax_values = 2000;
 tolerance_values = 1e-8;
 
 % With vectors, true tests every combination. False pairs entries by index
